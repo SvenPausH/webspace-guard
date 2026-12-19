@@ -16,7 +16,6 @@ PATTERNS = [
     (r"\b(assert|eval)\s*\(\s*\$_(POST|GET|REQUEST|COOKIE|SERVER)", "führt Benutzereingaben aus", "hoch"),
     (r"\b(system|shell_exec|passthru|exec|popen|proc_open)\s*\(\s*\$_(POST|GET|REQUEST|COOKIE)", "Shell-Befehl aus Eingabe", "hoch"),
     (r"preg_replace\s*\(\s*['\"].{0,40}/e['\"]", "preg_replace /e", "hoch"),
-    (r"(\\x[0-9a-fA-F]{2}){20,}", "Hex-verschleierter Code", "hoch"),
     (r"@?\$_(POST|GET|REQUEST|COOKIE)\s*\[[^\]]+\]\s*\(", "Funktionsaufruf aus Eingabe", "hoch"),
     (r"(auto_prepend_file|auto_append_file)", "PHP-Prepend/Append", "hoch"),
     (r"\b(shell_exec|passthru|proc_open|popen)\s*\(", "Shell-Funktion", "mittel"),
@@ -37,6 +36,32 @@ _CONFIG_RX = [
     (re.compile(r"(auto_prepend_file|auto_append_file)\s*=?\s*\S+", re.I), "PHP-Prepend/Append"),
     (re.compile(r"RewriteRule[^\n]*https?://(?![^\s]*\{HTTP_HOST\})", re.I), "Weiterleitung auf fremde Seite"),
 ]
+
+
+_HEX_RUN = re.compile(r"(?:\\x[0-9a-fA-F]{2}){4,}")
+_HEX_BAD = re.compile(rb"eval|assert|base64_decode|gzinflate|gzuncompress|str_rot13|create_function|"
+                      rb"shell_exec|passthru|system|proc_open|popen|\$_(POST|GET|REQUEST|COOKIE)|"
+                      rb"file_put_contents|move_uploaded_file|curl_exec|fsockopen", re.I)
+
+
+def _hex_finding(text: str) -> str | None:
+    """Hex-Strings sind in Bibliotheken normal (Kryptokonstanten, Zeichentabellen).
+    Verdächtig wird es erst, wenn dekodiert ein gefährlicher Funktionsname herauskommt."""
+    for m in _HEX_RUN.finditer(text):
+        decoded = bytes.fromhex(m.group(0).replace("\\x", ""))
+        bad = _HEX_BAD.search(decoded)
+        if bad:
+            return bad.group(0).decode(errors="replace")
+    return None
+
+
+def _trivial_placeholder(name: str, data: bytes) -> bool:
+    """index.php-Platzhalter ("Silence is golden", die/exit) gegen Verzeichnisauflistung."""
+    if name != "index.php" or len(data) > 600:
+        return False
+    text = re.sub(rb"/\*.*?\*/|//[^\n]*|#[^\n]*", b"", data, flags=re.S)
+    return not re.search(rb"\b(eval|assert|base64|include|require|system|exec|echo|print|file_|curl|\$_)\b",
+                         text, re.I)
 
 
 def _excerpt(m: re.Match) -> str:
@@ -67,8 +92,13 @@ def assess(path: str, kind: str, workdir: Path) -> dict:
             bump("mittel", "ausführbarer Dateityp")
         if kind == "neu":
             bump("mittel", "neue Skriptdatei")
-        if p.startswith(UPLOAD_DIRS) or "/images/" in p or "/tmp/" in p:
-            bump("hoch", "Skript in Upload-/Bildordner")
+        if p.startswith(UPLOAD_DIRS):
+            try:
+                head = (workdir / path).read_bytes()[:700] if kind != "gelöscht" else b""
+            except OSError:
+                head = b""
+            if not _trivial_placeholder(name, head):
+                bump("hoch", "Skript in Upload-/Bildordner")
         if any(f".{e}." in name for e in ("php", "phtml", "phar")) and ext not in EXEC_EXT:
             bump("hoch", "doppelte Endung")
     if name in CONFIG_NAMES and not bestand:
@@ -87,6 +117,9 @@ def assess(path: str, kind: str, workdir: Path) -> dict:
                 bump("hoch", "PHP-Code in Bilddatei")
             if is_exec or name in CONFIG_NAMES or ext in {".js", ".html", ".htm", ".txt", ".ico"}:
                 text = data.decode("latin-1")
+                hx = _hex_finding(text)
+                if hx:
+                    bump("hoch", f"Hex-verschleierter Code (enthält „{hx}“)")
                 for rx, label, lvl in _COMPILED:
                     m = rx.search(text)
                     if m:
