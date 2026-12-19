@@ -26,7 +26,12 @@
 {% if progress %}
 <section class="box progress">
   <h2>{{ progress.phase }} …</h2>
-  {% if progress.phase == "Lese Verzeichnisse" %}
+  {% if progress.phase == "rsync" %}
+    {% set pct = progress.percent or 0 %}
+    <div class="bar"><div style="width: {{ pct }}%"></div></div>
+    <p>{% if progress.total %}{{ progress.checked }} von {{ progress.total }} Dateien abgeglichen · {% endif %}
+       {{ progress.done }} übertragen · {{ (progress.bytes / 1048576)|round(1) }} MB · {{ pct }} %</p>
+  {% elif progress.phase == "Lese Verzeichnisse" %}
     <p>{{ progress.dirs }} Ordner gelesen, {{ progress.files }} Dateien gefunden</p>
   {% elif progress.total %}
     {% set pct = (100 * progress.done / progress.total)|round(1) %}

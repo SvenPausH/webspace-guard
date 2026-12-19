@@ -8,7 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from . import db
+from . import db, rsync
 from .gitrepo import Repo
 from .heuristics import assess, scan_tree
 from .notify import notify
@@ -99,40 +99,61 @@ def _run_check(site_id: int, force_full: bool) -> str:
                                     "done": 0, "bytes": 0, "total_bytes": 0, "current": ""}
         password = db.site_password(site)
 
-        def on_walk(dirs, files, current):
-            prog.update(phase="Lese Verzeichnisse", dirs=dirs, files=files, current=current)
-            if dirs % 250 == 0:
-                log.info("%s: %d Ordner gelesen, %d Dateien gefunden", site["name"], dirs, files)
+        warn = ""
+        if site["protocol"] == "ssh":
+            prog.update(phase="rsync", percent=0, checked=0)
+            log.info("%s: rsync startet (%s)", site["name"], "Prüfsummen" if full and not first else "Größe/Zeit")
+            downloaded, warn = rsync.pull(site, password, repo.work, patterns,
+                                          checksum=full and not first, progress=prog)
+            remote_files = {}
+            for f in repo.work.rglob("*"):
+                if f.is_file():
+                    rel = f.relative_to(repo.work).as_posix()
+                    if not rel.startswith(".rsync-partial/"):
+                        st = f.stat()
+                        remote_files[rel] = (st.st_size, str(int(st.st_mtime)))
+            if not remote_files:
+                raise RuntimeError("Keine Dateien gefunden – Wurzelordner oder Ausschlüsse prüfen.")
+        else:
+            def on_walk(dirs, files, current):
+                prog.update(phase="Lese Verzeichnisse", dirs=dirs, files=files, current=current)
+                if dirs % 250 == 0:
+                    log.info("%s: %d Ordner gelesen, %d Dateien gefunden", site["name"], dirs, files)
 
-        with open_remote(site, password) as remote:
-            remote_files = remote.walk(patterns, on_walk)
-        if not remote_files:
-            raise RuntimeError("Keine Dateien gefunden – Wurzelordner oder Ausschlüsse prüfen.")
+            with open_remote(site, password) as remote:
+                remote_files = remote.walk(patterns, on_walk)
+            if not remote_files:
+                raise RuntimeError("Keine Dateien gefunden – Wurzelordner oder Ausschlüsse prüfen.")
 
-        state = repo.load_state()
-        if first:
-            # Fortsetzen einer abgebrochenen Erstsicherung: vorhandene Dateien gleicher Größe übernehmen
-            for rel, meta in remote_files.items():
-                f = repo.work / rel
-                if rel not in state and f.is_file() and f.stat().st_size == meta[0]:
-                    state[rel] = meta
-        todo = [rel for rel, meta in remote_files.items()
-                if (full and not first) or state.get(rel) != meta or not (repo.work / rel).exists()]
-        prog.update(phase="Übertrage Dateien", files=len(remote_files), total=len(todo), done=0,
-                    total_bytes=sum(remote_files[r][0] for r in todo), current="")
-        log.info("%s: %d Dateien, %d zu übertragen (%s)", site["name"], len(remote_files), len(todo),
-                 "Vollprüfung" if full else "Schnellprüfung")
-        errors = _download_parallel(site, password, repo, remote_files, todo, state, prog)
-        downloaded = len(todo) - len(errors)
-        repo.save_state(state)
-        if errors:
-            raise RuntimeError(f"{len(errors)} Dateien konnten nicht übertragen werden "
-                               f"(der nächste Lauf setzt fort): " + "; ".join(errors[:3]))
+            state = repo.load_state()
+            if first:
+                # Fortsetzen einer abgebrochenen Erstsicherung: vorhandene Dateien gleicher Größe übernehmen
+                for rel, meta in remote_files.items():
+                    f = repo.work / rel
+                    if rel not in state and f.is_file() and f.stat().st_size == meta[0]:
+                        state[rel] = meta
+            todo = [rel for rel, meta in remote_files.items()
+                    if (full and not first) or state.get(rel) != meta or not (repo.work / rel).exists()]
+            prog.update(phase="Übertrage Dateien", files=len(remote_files), total=len(todo), done=0,
+                        total_bytes=sum(remote_files[r][0] for r in todo), current="")
+            log.info("%s: %d Dateien, %d zu übertragen (%s)", site["name"], len(remote_files), len(todo),
+                     "Vollprüfung" if full else "Schnellprüfung")
+            errors = _download_parallel(site, password, repo, remote_files, todo, state, prog)
+            downloaded = len(todo) - len(errors)
+            repo.save_state(state)
+            if errors:
+                raise RuntimeError(f"{len(errors)} Dateien konnten nicht übertragen werden "
+                                   f"(der nächste Lauf setzt fort): " + "; ".join(errors[:3]))
+
+        if full and not first:
+            # Git-Statuscache verwerfen, damit Inhalte neu verglichen werden – auch bei
+            # Dateien, deren Größe und Zeit ein Angreifer unverändert gelassen hat.
+            repo.git("read-tree", "HEAD")
 
         # Lokal vorhandene, aber auf dem Server fehlende oder neu ausgeschlossene Dateien
         newly_excluded = []
         for f in list(repo.work.rglob("*")):
-            if not f.is_file() or f.name.endswith(".wsg-part"):
+            if not f.is_file() or f.name.endswith(".wsg-part") or ".rsync-partial" in f.parts:
                 continue
             rel = f.relative_to(repo.work).as_posix()
             if is_excluded(rel, False, patterns):
@@ -169,7 +190,8 @@ def _run_check(site_id: int, force_full: bool) -> str:
         susp = [i for i in items if i["suspicious"]]
         status = "Verdacht" if susp else ("Änderungen" if items else "OK")
         msg = (f"{len(remote_files)} Dateien, {downloaded} übertragen. "
-               + (f"{len(items)} unbestätigte Änderungen, davon {len(susp)} verdächtig." if items else "Keine Änderungen."))
+               + (f"{len(items)} unbestätigte Änderungen, davon {len(susp)} verdächtig." if items else "Keine Änderungen.")
+               + (f" {warn}" if warn else ""))
 
         fingerprint = hashlib.sha1("|".join(
             f"{i['kind']}:{i['path']}:{remote_files.get(i['path'])}" for i in items).encode()).hexdigest() if items else ""

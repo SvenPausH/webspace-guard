@@ -35,8 +35,8 @@ class Repo:
             self.git("config", "core.bare", "false")
             self.git("config", "core.autocrlf", "false")
             self.git("config", "core.fileMode", "false")
-            (self.gitdir / "info").mkdir(exist_ok=True)
-            (self.gitdir / "info" / "exclude").write_text("*.wsg-part\n")
+        (self.gitdir / "info").mkdir(exist_ok=True)
+        (self.gitdir / "info" / "exclude").write_text("*.wsg-part\n/.rsync-partial/\n")
 
     def has_baseline(self) -> bool:
         return self.git("rev-parse", "--verify", "-q", "HEAD", check=False).strip() != ""

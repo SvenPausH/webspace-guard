@@ -57,7 +57,11 @@ class Remote:
     def __init__(self, site: dict, password: str):
         self.site = site
         self.password = password
-        self.root = "/" + site["remote_root"].strip().strip("/") if site["remote_root"].strip("/ ") else "/"
+        raw = site["remote_root"].strip()
+        if site["protocol"] == "ssh" and raw and not raw.startswith("/"):
+            self.root = raw.rstrip("/")  # relativ zum Home-Verzeichnis des SSH-Benutzers
+        else:
+            self.root = "/" + raw.strip("/") if raw.strip("/ ") else "/"
 
     def _abs(self, rel: str) -> str:
         return posixpath.join(self.root, rel)
@@ -211,8 +215,10 @@ class SFTPRemote(Remote):
 
     def upload(self, local, rel):
         target = self._abs(rel)
-        cur = ""
+        cur = "" if target.startswith("/") else "."
         for p in posixpath.dirname(target).strip("/").split("/"):
+            if not p:
+                continue
             cur += "/" + p
             try:
                 self.sftp.stat(cur)
@@ -225,6 +231,6 @@ class SFTPRemote(Remote):
 
 
 def open_remote(site: dict, password: str) -> Remote:
-    if site["protocol"] == "sftp":
+    if site["protocol"] in ("sftp", "ssh"):
         return SFTPRemote(site, password)
     return FTPRemote(site, password)

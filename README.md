@@ -54,6 +54,21 @@ Zugangsdaten (FTP, SMTP, Telegram) werden verschlüsselt gespeichert; der Schlü
      **neue Dateien werden auf dem Server gelöscht**.
    - **Bestätigten Stand als ZIP herunterladen**: für eine komplette Neuinstallation von Hand.
 
+## Protokolle
+
+| Protokoll | Geschwindigkeit | Voraussetzung |
+|---|---|---|
+| **SSH + rsync** (empfohlen) | sehr schnell: nur Unterschiede, komprimiert; Vollprüfung vergleicht Prüfsummen direkt auf dem Server | SSH-Zugang, `rsync` auf dem Server |
+| SFTP | mittel, mehrere parallele Verbindungen | SFTP-Zugang |
+| FTPS / FTP | langsam bei vielen Dateien, parallele Verbindungen | FTP-Server mit `MLSD` |
+
+Bei **SSH + rsync** ist der Wurzelordner der Pfad nach der SSH-Anmeldung, relativ zum Home-Verzeichnis
+(z. B. `htdocs`) oder absolut. Ermitteln mit `ssh benutzer@server`, dann `pwd` und `ls`.
+Ob rsync vorhanden ist: `ssh benutzer@server rsync --version`.
+Wiederherstellungen laufen per SFTP über denselben Zugang.
+
+Ein Wechsel des Protokolls ist jederzeit möglich; die vorhandene Sicherung wird weiterverwendet.
+
 ## Ausschlüsse
 
 Eine Regel pro Zeile, relativ zum Wurzelordner:
@@ -93,6 +108,7 @@ Gleiche offene Änderungen werden nur einmal gemeldet.
 
 ## Hinweise
 
+- SSH merkt sich den Serverschlüssel beim ersten Kontakt (`data/known_hosts_ssh`).
 - FTP-Server müssen `MLSD` unterstützen (ProFTPD, Pure-FTPd und vsftpd tun das). Wenn nicht: SFTP nutzen.
 - SFTP merkt sich den Serverschlüssel beim ersten Kontakt (`data/known_hosts`). Ändert er sich später,
   schlägt die Verbindung bewusst fehl.

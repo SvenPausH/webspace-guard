@@ -8,7 +8,7 @@
     <div class="row">
       <label>Protokoll
         <select name="protocol" id="proto">
-          {% for p, l in [("ftp","FTP"),("ftps","FTPS (explizit TLS)"),("sftp","SFTP (SSH)")] %}
+          {% for p, l in [("ssh","SSH + rsync (schnell, empfohlen)"),("sftp","SFTP"),("ftps","FTPS (explizit TLS)"),("ftp","FTP")] %}
           <option value="{{ p }}" {% if site.protocol == p %}selected{% endif %}>{{ l }}</option>{% endfor %}
         </select></label>
       <label class="grow">Server <input name="host" value="{{ site.host }}" placeholder="ftp.example.de" required></label>
@@ -20,6 +20,9 @@
              placeholder="{% if has_password %}(gespeichert – leer lassen zum Beibehalten){% endif %}"></label>
     </div>
     <label>Wurzelordner auf dem Server <input name="remote_root" value="{{ site.remote_root }}" placeholder="/ oder /htdocs"></label>
+    <p class="hint">Bei SSH ist das der Pfad nach der SSH-Anmeldung: relativ zum Home-Verzeichnis (z. B. <code>htdocs</code>)
+      oder absolut. Ermitteln mit <code>ssh benutzer@server</code>, dann <code>pwd</code> und <code>ls</code>.
+      SSH + rsync setzt voraus, dass auf dem Server rsync installiert ist.</p>
   </fieldset>
 
   <fieldset><legend>Prüfung</legend>
@@ -32,7 +35,7 @@
     <p class="hint">Die Schnellprüfung vergleicht Größe und Änderungszeit und lädt nur geänderte Dateien.
       Die Vollprüfung lädt alle Dateien neu und vergleicht den Inhalt – sie findet auch Änderungen,
       bei denen ein Angreifer die Dateizeit zurückgesetzt hat. 0 = nie.
-      Mehrere Verbindungen beschleunigen die Übertragung deutlich; manche Hoster begrenzen
+      Parallele Verbindungen gelten nur für FTP/SFTP. Mehrere Verbindungen beschleunigen die Übertragung deutlich; manche Hoster begrenzen
       die Zahl gleichzeitiger FTP-Verbindungen – bei Fehlern den Wert senken.</p>
   </fieldset>
 
@@ -61,7 +64,7 @@
 <script>
 document.getElementById('proto').addEventListener('change', e => {
   const port = document.getElementById('port');
-  if (port.value === '21' || port.value === '22' || !port.value) port.value = e.target.value === 'sftp' ? 22 : 21;
+  if (port.value === '21' || port.value === '22' || !port.value) port.value = ['sftp','ssh'].includes(e.target.value) ? 22 : 21;
 });
 </script>
 {% endblock %}

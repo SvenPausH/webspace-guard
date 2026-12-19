@@ -89,9 +89,9 @@ def _form_to_site(form) -> dict:
     proto = form.get("protocol", "ftp")
     return {
         "name": form.get("name", "").strip() or form.get("host", ""),
-        "protocol": proto if proto in ("ftp", "ftps", "sftp") else "ftp",
+        "protocol": proto if proto in ("ftp", "ftps", "sftp", "ssh") else "ftp",
         "host": form.get("host", "").strip(),
-        "port": int(form.get("port") or (22 if proto == "sftp" else 21)),
+        "port": int(form.get("port") or (22 if proto in ("sftp", "ssh") else 21)),
         "username": form.get("username", "").strip(),
         "password": form.get("password", ""),
         "remote_root": form.get("remote_root", "/").strip() or "/",

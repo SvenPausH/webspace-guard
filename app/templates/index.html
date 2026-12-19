@@ -12,7 +12,7 @@
 <tr>
   <td><a href="/site/{{ s.id }}"><b>{{ s.name }}</b></a>{% if not s.enabled %} <span class="tag">pausiert</span>{% endif %}</td>
   <td class="muted">{{ s.protocol|upper }} {{ s.host }}{{ s.remote_root }}</td>
-  <td>{% if s.running %}<span class="badge run">läuft{% if s.progress and s.progress.total %} {{ s.progress.done }}/{{ s.progress.total }}{% elif s.progress %} ({{ s.progress.phase }}){% endif %} …</span>
+  <td>{% if s.running %}<span class="badge run">läuft{% if s.progress and s.progress.phase == "rsync" %} {{ s.progress.percent or 0 }} %{% elif s.progress and s.progress.total %} {{ s.progress.done }}/{{ s.progress.total }}{% elif s.progress %} ({{ s.progress.phase }}){% endif %} …</span>
       {% elif s.last_status %}<span class="badge st-{{ s.last_status|lower }}">{{ s.last_status }}</span>
       {% else %}<span class="badge">neu</span>{% endif %}</td>
   <td>{% if s.pending %}<a href="/site/{{ s.id }}"><b>{{ s.pending }}</b></a>{% else %}–{% endif %}</td>
