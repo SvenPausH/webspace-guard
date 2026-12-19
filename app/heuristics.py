@@ -17,7 +17,6 @@ PATTERNS = [
     (r"\b(system|shell_exec|passthru|exec|popen|proc_open)\s*\(\s*\$_(POST|GET|REQUEST|COOKIE)", "Shell-Befehl aus Eingabe", "hoch"),
     (r"preg_replace\s*\(\s*['\"].{0,40}/e['\"]", "preg_replace /e", "hoch"),
     (r"(\\x[0-9a-fA-F]{2}){20,}", "Hex-verschleierter Code", "hoch"),
-    (r"(WSO|b374k|c99shell|r57shell|FilesMan|IndoXploit|alfa\s*shell)", "bekannte Webshell-Signatur", "hoch"),
     (r"@?\$_(POST|GET|REQUEST|COOKIE)\s*\[[^\]]+\]\s*\(", "Funktionsaufruf aus Eingabe", "hoch"),
     (r"(auto_prepend_file|auto_append_file)", "PHP-Prepend/Append", "hoch"),
     (r"\b(shell_exec|passthru|proc_open|popen)\s*\(", "Shell-Funktion", "mittel"),
@@ -27,11 +26,28 @@ PATTERNS = [
     (r"fsockopen\s*\(", "Netzwerkzugriff", "mittel"),
 ]
 _COMPILED = [(re.compile(p, re.I | re.S), label, lvl) for p, label, lvl in PATTERNS]
+# Signaturen bewusst ohne re.I und mit Wortgrenzen ("WSO" passte sonst auf "$rowsOffset")
+_COMPILED += [
+    (re.compile(r"\b(b374k|c99shell|r57shell|FilesMan|IndoXploit|AlfaShell|Alfa Shell)\b|\bWSO\s?[0-9]\.[0-9]"),
+     "bekannte Webshell-Signatur", "hoch"),
+]
+# Server-Konfiguration: PHP-Ausführung für fremde Endungen oder vorgeschalteter Code
+_CONFIG_RX = [
+    (re.compile(r"(AddType|AddHandler|SetHandler|ForceType)[^\n]*(php|x-httpd)[^\n]*", re.I), "PHP-Handler gesetzt"),
+    (re.compile(r"(auto_prepend_file|auto_append_file)\s*=?\s*\S+", re.I), "PHP-Prepend/Append"),
+    (re.compile(r"RewriteRule[^\n]*https?://(?![^\s]*\{HTTP_HOST\})", re.I), "Weiterleitung auf fremde Seite"),
+]
+
+
+def _excerpt(m: re.Match) -> str:
+    t = re.sub(r"\s+", " ", m.group(0))[:40]
+    return f" („{t}“)"
 
 LEVELS = {"hoch": 3, "mittel": 2, "niedrig": 1}
 
 
 def assess(path: str, kind: str, workdir: Path) -> dict:
+    """kind: neu | geändert | gelöscht | Bestand (Erstprüfung: nur inhaltliche Befunde zählen)"""
     p = path.lower()
     name = p.rsplit("/", 1)[-1]
     ext = "." + name.rsplit(".", 1)[-1] if "." in name else ""
@@ -44,18 +60,21 @@ def assess(path: str, kind: str, workdir: Path) -> dict:
         if LEVELS[lvl] > LEVELS[level]:
             level = lvl
 
+    bestand = kind == "Bestand"
     is_exec = ext in EXEC_EXT or any(f".{e}." in name for e in ("php", "phtml", "phar"))
     if is_exec:
-        bump("mittel", "ausführbarer Dateityp")
+        if not bestand:
+            bump("mittel", "ausführbarer Dateityp")
         if kind == "neu":
             bump("mittel", "neue Skriptdatei")
         if p.startswith(UPLOAD_DIRS) or "/images/" in p or "/tmp/" in p:
             bump("hoch", "Skript in Upload-/Bildordner")
-    if name in CONFIG_NAMES:
-        bump("hoch" if name != "configuration.php" else "mittel", "Server-/Konfigurationsdatei")
-    if "com_jce" in p or "/jce/" in p:
-        if is_exec:
-            bump("hoch", "Datei im JCE-Bereich")
+        if any(f".{e}." in name for e in ("php", "phtml", "phar")) and ext not in EXEC_EXT:
+            bump("hoch", "doppelte Endung")
+    if name in CONFIG_NAMES and not bestand:
+        bump("hoch" if name in (".htaccess", ".user.ini", "php.ini") else "mittel", "Server-/Konfigurationsdatei")
+    if ("com_jce" in p or "/jce/" in p) and is_exec and not bestand:
+        bump("hoch", "Datei im JCE-Bereich")
 
     if kind != "gelöscht":
         f = workdir / path
@@ -69,8 +88,18 @@ def assess(path: str, kind: str, workdir: Path) -> dict:
             if is_exec or name in CONFIG_NAMES or ext in {".js", ".html", ".htm", ".txt", ".ico"}:
                 text = data.decode("latin-1")
                 for rx, label, lvl in _COMPILED:
-                    if rx.search(text):
-                        bump(lvl, f"Muster: {label}")
+                    m = rx.search(text)
+                    if m:
+                        bump(lvl, f"Muster: {label}{_excerpt(m)}")
+                if name in CONFIG_NAMES and name != "configuration.php":
+                    for rx, label in _CONFIG_RX:
+                        m = rx.search(text)
+                        if m:
+                            # Joomla-eigene Regel "AddType ... .php" für echte PHP-Dateien ist normal
+                            if label == "PHP-Handler gesetzt" and not re.search(
+                                    r"\.(jpe?g|png|gif|ico|txt|html?|css|js|svg|webp)\b", m.group(0), re.I):
+                                continue
+                            bump("hoch", f"{label}{_excerpt(m)}")
             if ext in {".js", ".html", ".htm"} and re.search(rb"<script[^>]+src=['\"]?https?://", data, re.I):
                 reasons.append("lädt externes Skript")
 
@@ -86,7 +115,7 @@ def scan_tree(workdir: Path, max_files: int = 100_000) -> list[dict]:
         if not f.is_file():
             continue
         rel = f.relative_to(workdir).as_posix()
-        r = assess(rel, "neu", workdir)
+        r = assess(rel, "Bestand", workdir)
         if r["level"] == "hoch":
             hits.append({"path": rel, "kind": "Bestand", **r})
     return hits

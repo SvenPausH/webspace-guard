@@ -306,6 +306,15 @@ def initial_hits(site_id: int) -> list[dict]:
     return json.loads(f.read_text()) if f.exists() else []
 
 
+def rescan_bestand(site_id: int) -> int:
+    """Durchsucht den bestätigten Stand erneut (z. B. nach verbesserten Mustern)."""
+    with site_lock(site_id):
+        repo = Repo(site_id)
+        hits = scan_tree(repo.work)
+        _save_initial_hits(repo, hits)
+        return len(hits)
+
+
 def dismiss_initial_hits(site_id: int):
     f = Repo(site_id).base / "initial_hits.json"
     f.unlink(missing_ok=True)

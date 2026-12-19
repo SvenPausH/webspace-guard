@@ -225,6 +225,17 @@ async def site_restore(request: Request, sid: int):
     return render(request, "result.html", site=site, title="Wiederherstellung", results=results)
 
 
+@app.post("/site/{sid}/rescan")
+def site_rescan(sid: int, csrf: str = Form("")):
+    check_csrf(csrf)
+    db.get_site(sid) or _404()
+    if scanner.is_running(sid):
+        return redirect(f"/site/{sid}", "Bitte warten, bis die laufende Prüfung fertig ist.")
+    n = scanner.rescan_bestand(sid)
+    return redirect(f"/site/{sid}", f"Bestand durchsucht: {n} verdächtige Dateien." if n
+                    else "Bestand durchsucht: keine verdächtigen Dateien.")
+
+
 @app.post("/site/{sid}/dismiss-hits")
 def site_dismiss(sid: int, csrf: str = Form("")):
     check_csrf(csrf)

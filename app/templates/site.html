@@ -54,8 +54,12 @@
         <td class="muted">{{ h.reasons|join(", ") }}</td></tr>
     {% endfor %}
   </table>
-  <form method="post" action="/site/{{ site.id }}/dismiss-hits"><input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="btn small">Hinweise ausblenden</button></form>
+  <div class="actions">
+    <form method="post" action="/site/{{ site.id }}/rescan"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn small">Bestand neu durchsuchen</button></form>
+    <form method="post" action="/site/{{ site.id }}/dismiss-hits"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn small">Hinweise ausblenden</button></form>
+  </div>
 </section>
 {% endif %}
 
@@ -99,7 +103,11 @@
   <table class="list">
     {% for h in history %}<tr><td class="muted">{{ h.date }}</td><td>{{ h.subject }}</td></tr>{% endfor %}
   </table>
-  <p><a class="btn small" href="/site/{{ site.id }}/backup.zip">Bestätigten Stand als ZIP herunterladen</a></p>
+  <div class="actions">
+    <a class="btn small" href="/site/{{ site.id }}/backup.zip">Bestätigten Stand als ZIP herunterladen</a>
+    <form method="post" action="/site/{{ site.id }}/rescan"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn small" {% if running %}disabled{% endif %}>Bestand auf Schadcode durchsuchen</button></form>
+  </div>
   {% else %}<p class="empty">Noch keine Sicherung.</p>{% endif %}
 </section>
 <section class="box">
