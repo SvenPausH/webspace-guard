@@ -8,12 +8,30 @@ ansieht, **bestätigt** oder auf dem Server **wiederherstellt**.
 Weil die Prüfung außerhalb des Webservers läuft, kann ein Angreifer auf dem Webspace weder den Prüfer
 noch die Vergleichsdaten manipulieren. Nebenbei entsteht eine vollständige Dateisicherung mit Historie.
 
-## Start
+## Start mit fertigem Image (empfohlen)
+
+[`docker-compose.server.yml`](docker-compose.server.yml) als `docker-compose.yml` in einen leeren Ordner legen,
+`ADMIN_PASSWORD` ändern und starten:
+
+```bash
+docker compose up -d
+# Oberfläche: http://localhost:8080
+```
+
+Auf neue Version aktualisieren (Daten in `./data` bleiben erhalten):
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Image-Tags: `latest` = letztes Release, `1.2.3` / `1.2` = feste Version, `main` = aktueller Entwicklungsstand.
+Die laufende Version steht oben rechts in der Oberfläche.
+
+## Selbst bauen
 
 ```bash
 # docker-compose.yml: ADMIN_PASSWORD ändern
 docker compose up -d --build
-# Oberfläche: http://localhost:8080
 ```
 
 Alle Daten liegen in `./data` (Datenbank, Schlüssel, Sicherungen). Dieses Verzeichnis gehört ins Backup.

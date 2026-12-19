@@ -10,6 +10,7 @@ header a { color: #dfe4ec; text-decoration: none; }
 header .brand { font-weight: 700; font-size: 1.1rem; color: #fff; }
 header nav { display: flex; gap: 1.2rem; }
 header nav a:hover { color: #fff; }
+header .version { margin-left: auto; color: #8a93a3; font-size: .8rem; }
 main { max-width: 1150px; margin: 0 auto; padding: 1.5rem; }
 h1 { font-size: 1.5rem; margin: 0 0 1rem; }
 h1.path { font-family: ui-monospace, monospace; font-size: 1.1rem; word-break: break-all; }

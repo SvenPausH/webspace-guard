@@ -1,0 +1,21 @@
+# Für den Betrieb mit dem fertigen Image von GitHub (kein eigener Build nötig).
+# Diese Datei als docker-compose.yml in einen leeren Ordner legen, Passwort ändern, dann:
+#   docker compose up -d
+# Aktualisieren:
+#   docker compose pull && docker compose up -d
+services:
+  webspace-guard:
+    image: ghcr.io/svenpaush/webspace-guard:latest
+    container_name: webspace-guard
+    restart: unless-stopped
+    pull_policy: always   # holt bei "up" immer die aktuelle Version
+    ports:
+      # Nur lokal erreichbar. Für Zugriff aus dem LAN "8080:8080" verwenden.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Europe/Berlin
+      ADMIN_USER: admin
+      ADMIN_PASSWORD: bitte-aendern
+      BASE_URL: http://localhost:8080

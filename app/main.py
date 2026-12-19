@@ -45,6 +45,7 @@ templates = Jinja2Templates(directory=HERE / "templates")
 CSRF_TOKEN = hashlib.sha256(db._load_key() + b"csrf").hexdigest()[:32]
 templates.env.globals["csrf"] = CSRF_TOKEN
 templates.env.globals["auth_off"] = not ADMIN_PASSWORD
+templates.env.globals["version"] = os.environ.get("APP_VERSION", "dev")
 
 
 def check_csrf(token: str):
