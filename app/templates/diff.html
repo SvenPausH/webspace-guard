@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="/site/{{ site.id }}">← {{ site.name }}</a></p>
+<h1 class="path">{{ item.path }}</h1>
+<p><span class="tag k-{{ item.kind }}">{{ item.kind }}</span>
+  {% if item.level %}<span class="lvl lvl-{{ item.level }}">{{ item.level }}</span>{% endif %}
+  <span class="muted">{{ item.reasons|join(", ") }}</span></p>
+{% if item.kind == "gelöscht" %}<p class="muted">Datei wurde auf dem Server gelöscht. Unten der bisherige Inhalt als Diff.</p>{% endif %}
+{% if item.kind in ("neu", "Bestand") %}<p class="muted">Inhalt der Datei (nicht ausgeführt, nur angezeigt):</p>{% endif %}
+<pre class="diff">{% for line in text.splitlines() %}<span class="{% if line.startswith('+') and not line.startswith('+++') %}add{% elif line.startswith('-') and not line.startswith('---') %}del{% elif line.startswith('@@') %}hunk{% endif %}">{{ line }}</span>
+{% endfor %}</pre>
+{% endblock %}

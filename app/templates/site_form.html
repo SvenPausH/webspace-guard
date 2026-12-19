@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{% if site.id %}{{ site.name }} bearbeiten{% else %}Neuer Webspace{% endif %}</h1>
+<form method="post" class="form" action="{% if site.id %}/site/{{ site.id }}/edit{% else %}/site/new{% endif %}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset><legend>Zugang</legend>
+    <label>Name <input name="name" value="{{ site.name }}" placeholder="z. B. Residenz am See" required></label>
+    <div class="row">
+      <label>Protokoll
+        <select name="protocol" id="proto">
+          {% for p, l in [("ftp","FTP"),("ftps","FTPS (explizit TLS)"),("sftp","SFTP (SSH)")] %}
+          <option value="{{ p }}" {% if site.protocol == p %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select></label>
+      <label class="grow">Server <input name="host" value="{{ site.host }}" placeholder="ftp.example.de" required></label>
+      <label class="small">Port <input name="port" id="port" type="number" value="{{ site.port }}"></label>
+    </div>
+    <div class="row">
+      <label class="grow">Benutzer <input name="username" value="{{ site.username }}" autocomplete="off"></label>
+      <label class="grow">Passwort <input name="password" type="password" autocomplete="new-password"
+             placeholder="{% if has_password %}(gespeichert – leer lassen zum Beibehalten){% endif %}"></label>
+    </div>
+    <label>Wurzelordner auf dem Server <input name="remote_root" value="{{ site.remote_root }}" placeholder="/ oder /htdocs"></label>
+  </fieldset>
+
+  <fieldset><legend>Prüfung</legend>
+    <div class="row">
+      <label>Prüfintervall (Minuten) <input name="interval_minutes" type="number" min="5" value="{{ site.interval_minutes }}"></label>
+      <label>Vollprüfung alle … Stunden <input name="full_check_hours" type="number" min="0" value="{{ site.full_check_hours }}"></label>
+      <label class="check"><input type="checkbox" name="enabled" {% if site.enabled %}checked{% endif %}> automatisch prüfen</label>
+    </div>
+    <p class="hint">Die Schnellprüfung vergleicht Größe und Änderungszeit und lädt nur geänderte Dateien.
+      Die Vollprüfung lädt alle Dateien neu und vergleicht den Inhalt – sie findet auch Änderungen,
+      bei denen ein Angreifer die Dateizeit zurückgesetzt hat. 0 = nie.</p>
+  </fieldset>
+
+  <fieldset><legend>Ausgeschlossene Ordner und Dateien</legend>
+    <textarea name="excludes" rows="9" spellcheck="false">{{ site.excludes }}</textarea>
+    <p class="hint">Eine Regel pro Zeile, relativ zum Wurzelordner. <code>cache/</code> = Ordner,
+      <code>*/cache/</code> = Ordner in beliebiger Tiefe, <code>*.log</code> = Dateinamen überall,
+      <code>images/backup/*.zip</code> = Pfadmuster, <code>#</code> = Kommentar.
+      Bilder werden mitgesichert, solange <code>images/</code> nicht ausgeschlossen ist.</p>
+  </fieldset>
+
+  <div class="actions">
+    <button class="btn primary">Speichern</button>
+    <a class="btn" href="{% if site.id %}/site/{{ site.id }}{% else %}/{% endif %}">Abbrechen</a>
+  </div>
+</form>
+
+{% if site.id %}
+<form method="post" action="/site/{{ site.id }}/delete" class="danger-zone"
+      onsubmit="return confirm('Webspace {{ site.name }} wirklich aus der Überwachung entfernen?')">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="check"><input type="checkbox" name="delete_backup"> auch die lokale Sicherung samt Historie löschen</label>
+  <button class="btn danger">Webspace entfernen</button>
+</form>
+{% endif %}
+<script>
+document.getElementById('proto').addEventListener('change', e => {
+  const port = document.getElementById('port');
+  if (port.value === '21' || port.value === '22' || !port.value) port.value = e.target.value === 'sftp' ? 22 : 21;
+});
+</script>
+{% endblock %}

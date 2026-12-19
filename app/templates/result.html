@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="/site/{{ site.id }}">← {{ site.name }}</a></p>
+<h1>{{ title }}</h1>
+<ul class="results">
+{% for r in results %}<li class="{% if 'FEHLER' in r %}err{% endif %}">{{ r }}</li>{% endfor %}
+</ul>
+<p class="hint">Die nächste Prüfung gleicht den Stand erneut mit dem Server ab.</p>
+<form method="post" action="/site/{{ site.id }}/run"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="btn primary">Jetzt erneut prüfen</button></form>
+{% endblock %}

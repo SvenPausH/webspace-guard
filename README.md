@@ -1,0 +1,87 @@
+# Webspace Guard
+
+Überwacht Webspaces (Joomla, WordPress oder beliebige andere Seiten) auf ungewollte Dateiänderungen.
+Der Container spiegelt den Webspace regelmäßig per **FTP, FTPS oder SFTP** in ein lokales Git-Repository,
+meldet Abweichungen per **E-Mail oder Telegram** und bietet eine Weboberfläche, in der man Änderungen
+ansieht, **bestätigt** oder auf dem Server **wiederherstellt**.
+
+Weil die Prüfung außerhalb des Webservers läuft, kann ein Angreifer auf dem Webspace weder den Prüfer
+noch die Vergleichsdaten manipulieren. Nebenbei entsteht eine vollständige Dateisicherung mit Historie.
+
+## Start
+
+```bash
+# docker-compose.yml: ADMIN_PASSWORD ändern
+docker compose up -d --build
+# Oberfläche: http://localhost:8080
+```
+
+Alle Daten liegen in `./data` (Datenbank, Schlüssel, Sicherungen). Dieses Verzeichnis gehört ins Backup.
+Zugangsdaten (FTP, SMTP, Telegram) werden verschlüsselt gespeichert; der Schlüssel liegt in `data/secret.key`.
+
+## Ablauf
+
+1. **Webspace anlegen**: Zugang, Wurzelordner, Prüfintervall und Ausschlüsse eintragen, „Verbindung testen“.
+2. **Jetzt prüfen**: Der erste Lauf lädt alles herunter und legt die *Erstsicherung* als Basis an.
+   Gleichzeitig werden alle Dateien auf typische Schadcode-Muster durchsucht. Treffer werden angezeigt
+   und gemeldet, denn sie gehören sonst ungeprüft zur Basis.
+3. Danach prüft der Container im eingestellten Intervall:
+   - **Schnellprüfung**: vergleicht Größe und Änderungszeit, lädt nur Geändertes.
+   - **Vollprüfung** (Standard alle 24 h): lädt alles neu und vergleicht den Inhalt. Damit fallen auch
+     Änderungen auf, bei denen die Dateizeit zurückgesetzt wurde.
+4. Bei Abweichungen kommt eine Meldung. In der Oberfläche sieht man pro Datei Art (neu, geändert, gelöscht),
+   Bewertung (hoch, mittel, niedrig) und den Diff.
+   - **Bestätigen**: Änderung war in Ordnung (z. B. Joomla- oder Erweiterungs-Update). Sie wird zur neuen Basis.
+   - **Wiederherstellen**: geänderte oder gelöschte Dateien werden aus der Sicherung hochgeladen,
+     **neue Dateien werden auf dem Server gelöscht**.
+   - **Bestätigten Stand als ZIP herunterladen**: für eine komplette Neuinstallation von Hand.
+
+## Ausschlüsse
+
+Eine Regel pro Zeile, relativ zum Wurzelordner:
+
+| Regel | Wirkung |
+|---|---|
+| `cache/` | Ordner `cache` im Wurzelordner samt Inhalt |
+| `*/cache/` | jeder Ordner `cache`, egal in welcher Tiefe |
+| `*.log` | Dateien mit dieser Endung überall |
+| `images/backup/*.zip` | Muster auf den ganzen Pfad |
+| `# …` | Kommentar |
+
+Vorgabe für Joomla: `cache/`, `tmp/`, `administrator/cache/`, `administrator/logs/`, `logs/`, `.git/`.
+Bilder (`images/`) werden bewusst mitgesichert.
+
+Liegen Backups (z. B. Akeeba- oder EJB-Archive) im Webspace, sollte deren Ordner ausgeschlossen werden,
+sonst wird jedes neue Backup heruntergeladen und gemeldet.
+
+## Bewertung
+
+Die Bewertung ersetzt keinen Virenscanner, priorisiert aber:
+
+- **hoch**: Skripte in Bild- und Upload-Ordnern, PHP-Code in Bildern, `.htaccess`/`.user.ini`,
+  typische Webshell-Muster (`eval(base64_decode(…))`, `eval($_POST…)` usw.)
+- **mittel**: sonstige neue/geänderte PHP-Dateien, `configuration.php`, Shell- oder Upload-Funktionen
+- **niedrig**: Bilder, CSS, JS ohne Auffälligkeiten
+
+Unter *Einstellungen* lässt sich wählen, ob jede Änderung oder nur „hoch“ gemeldet wird.
+Gleiche offene Änderungen werden nur einmal gemeldet.
+
+## Telegram
+
+1. Bei @BotFather `/newbot` → Token kopieren.
+2. Dem neuen Bot eine Nachricht schreiben.
+3. `https://api.telegram.org/bot<TOKEN>/getUpdates` öffnen, `chat.id` ablesen.
+4. Beides unter *Einstellungen* eintragen und „Testnachricht senden“.
+
+## Hinweise
+
+- FTP-Server müssen `MLSD` unterstützen (ProFTPD, Pure-FTPd und vsftpd tun das). Wenn nicht: SFTP nutzen.
+- SFTP merkt sich den Serverschlüssel beim ersten Kontakt (`data/known_hosts`). Ändert er sich später,
+  schlägt die Verbindung bewusst fehl.
+- Unverschlüsseltes FTP überträgt das Passwort im Klartext. Wenn der Hoster es anbietet, FTPS oder SFTP verwenden.
+- Ändert ein Angreifer die Datenbank (z. B. neue Admin-Benutzer, Schadcode in Beiträgen), sieht ein
+  Dateiwächter das nicht.
+
+## Lizenz
+
+GPL-3.0-or-later

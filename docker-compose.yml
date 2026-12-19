@@ -1,0 +1,17 @@
+services:
+  webspace-guard:
+    build: .
+    container_name: webspace-guard
+    restart: unless-stopped
+    ports:
+      # Nur lokal erreichbar. Für Zugriff aus dem LAN "8080:8080" verwenden.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Europe/Berlin
+      # Zugang zur Weboberfläche (HTTP Basic Auth). Unbedingt ändern!
+      ADMIN_USER: admin
+      ADMIN_PASSWORD: bitte-aendern
+      # Adresse, unter der die Oberfläche erreichbar ist (für Links in Mail/Telegram)
+      BASE_URL: http://localhost:8080

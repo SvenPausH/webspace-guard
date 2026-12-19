@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="8">{% endif %}{% endblock %}
+{% block content %}
+<div class="titlebar">
+  <h1>{{ site.name }}</h1>
+  <div class="actions">
+    <form method="post" action="/site/{{ site.id }}/run"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn primary" {% if running %}disabled{% endif %}>{% if running %}Prüfung läuft …{% else %}Jetzt prüfen{% endif %}</button></form>
+    <form method="post" action="/site/{{ site.id }}/run"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="full" value="1"><button class="btn" {% if running %}disabled{% endif %}>Vollprüfung</button></form>
+    <form method="post" action="/site/{{ site.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn">Verbindung testen</button></form>
+    <a class="btn" href="/site/{{ site.id }}/edit">Bearbeiten</a>
+  </div>
+</div>
+
+<p class="muted">{{ site.protocol|upper }} {{ site.username }}@{{ site.host }}:{{ site.port }}{{ site.remote_root }} ·
+  alle {{ site.interval_minutes }} min{% if not site.enabled %} (pausiert){% endif %} · Sicherung {{ size_mb }} MB</p>
+
+<div class="status st-{{ (site.last_status or 'neu')|lower }}">
+  <b>{{ site.last_status or "Noch nicht geprüft" }}</b>
+  {% if site.last_run %} · {{ site.last_run|replace("T", " ") }}{% endif %}
+  {% if site.last_message %}<br>{{ site.last_message }}{% endif %}
+</div>
+
+{% if hits %}
+<section class="box alert">
+  <h2>⚠ Verdächtige Dateien im Bestand der Erstsicherung</h2>
+  <p>Diese Dateien waren schon beim ersten Lauf vorhanden und gehören deshalb zur Basis. Bitte prüfen und auf dem Server
+     entfernen bzw. durch Originale ersetzen. Danach eine neue Prüfung starten und die Änderungen bestätigen.</p>
+  <table class="list">
+    {% for h in hits %}
+    <tr><td><a href="/site/{{ site.id }}/diff?path={{ h.path|urlencode }}">{{ h.path }}</a></td>
+        <td class="muted">{{ h.reasons|join(", ") }}</td></tr>
+    {% endfor %}
+  </table>
+  <form method="post" action="/site/{{ site.id }}/dismiss-hits"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn small">Hinweise ausblenden</button></form>
+</section>
+{% endif %}
+
+<section class="box">
+<h2>Unbestätigte Änderungen {% if items %}({{ items|length }}){% endif %}</h2>
+{% if not items %}
+  <p class="empty">Keine offenen Änderungen – der Webspace entspricht dem bestätigten Stand.</p>
+{% else %}
+<form method="post" id="changes">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <table class="list changes">
+    <thead><tr><th><input type="checkbox" id="checkall"></th><th>Datei</th><th>Art</th><th>Bewertung</th></tr></thead>
+    <tbody>
+    {% for it in items %}
+    <tr class="lvl-{{ it.level }}">
+      <td><input type="checkbox" name="paths" value="{{ it.path }}"></td>
+      <td><a href="/site/{{ site.id }}/diff?path={{ it.path|urlencode }}">{{ it.path }}</a></td>
+      <td><span class="tag k-{{ it.kind }}">{{ it.kind }}</span></td>
+      <td><span class="lvl">{{ it.level }}</span> <span class="muted">{{ it.reasons|join(", ") }}</span></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="actions">
+    <input name="note" placeholder="Notiz, z. B. „Joomla-Update 6.2.3“" class="note">
+    <button class="btn primary" formaction="/site/{{ site.id }}/approve">Auswahl bestätigen</button>
+    <button class="btn" formaction="/site/{{ site.id }}/approve" name="all" value="1"
+            onclick="return confirm('Alle {{ items|length }} Änderungen als in Ordnung bestätigen?')">Alle bestätigen</button>
+    <button class="btn danger" formaction="/site/{{ site.id }}/restore"
+            onclick="return confirm('Ausgewählte Dateien auf dem SERVER zurücksetzen?\n\nGeänderte und gelöschte Dateien werden aus der Sicherung hochgeladen, NEUE Dateien werden auf dem Server GELÖSCHT.')">
+      Auswahl auf Server wiederherstellen</button>
+  </div>
+</form>
+{% endif %}
+</section>
+
+<div class="cols">
+<section class="box">
+  <h2>Bestätigte Stände</h2>
+  {% if history %}
+  <table class="list">
+    {% for h in history %}<tr><td class="muted">{{ h.date }}</td><td>{{ h.subject }}</td></tr>{% endfor %}
+  </table>
+  <p><a class="btn small" href="/site/{{ site.id }}/backup.zip">Bestätigten Stand als ZIP herunterladen</a></p>
+  {% else %}<p class="empty">Noch keine Sicherung.</p>{% endif %}
+</section>
+<section class="box">
+  <h2>Letzte Läufe</h2>
+  {% if runs %}
+  <table class="list">
+    {% for r in runs %}<tr><td class="muted">{{ r.started|replace("T", " ") }}</td><td>{{ r.mode }}</td>
+      <td><span class="badge st-{{ (r.status or '')|lower }}">{{ r.status }}</span></td>
+      <td class="muted small">{{ r.message }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="empty">Noch keine Läufe.</p>{% endif %}
+</section>
+</div>
+<script>
+const ca = document.getElementById('checkall');
+if (ca) ca.addEventListener('change', () => document.querySelectorAll('input[name=paths]').forEach(c => c.checked = ca.checked));
+</script>
+{% endblock %}

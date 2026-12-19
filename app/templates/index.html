@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block head %}{% if sites|selectattr("running")|list %}<meta http-equiv="refresh" content="10">{% endif %}{% endblock %}
+{% block content %}
+<h1>Webspaces</h1>
+{% if not sites %}
+<p class="empty">Noch kein Webspace eingerichtet. <a class="btn" href="/site/new">Webspace hinzufügen</a></p>
+{% else %}
+<table class="list">
+<thead><tr><th>Name</th><th>Server</th><th>Status</th><th>Offen</th><th>Letzte Prüfung</th><th>Intervall</th></tr></thead>
+<tbody>
+{% for s in sites %}
+<tr>
+  <td><a href="/site/{{ s.id }}"><b>{{ s.name }}</b></a>{% if not s.enabled %} <span class="tag">pausiert</span>{% endif %}</td>
+  <td class="muted">{{ s.protocol|upper }} {{ s.host }}{{ s.remote_root }}</td>
+  <td>{% if s.running %}<span class="badge run">läuft …</span>
+      {% elif s.last_status %}<span class="badge st-{{ s.last_status|lower }}">{{ s.last_status }}</span>
+      {% else %}<span class="badge">neu</span>{% endif %}</td>
+  <td>{% if s.pending %}<a href="/site/{{ s.id }}"><b>{{ s.pending }}</b></a>{% else %}–{% endif %}</td>
+  <td class="muted">{{ (s.last_run or "")|replace("T", " ") }}</td>
+  <td class="muted">{{ s.interval_minutes }} min</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% endif %}
+{% endblock %}

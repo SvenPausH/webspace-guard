@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Einstellungen</h1>
+<form method="post" class="form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset><legend>Wann melden?</legend>
+    <label class="check"><input type="radio" name="notify_level" value="all" {% if s.notify_level == "all" %}checked{% endif %}>
+      bei jeder unbestätigten Änderung</label>
+    <label class="check"><input type="radio" name="notify_level" value="suspicious" {% if s.notify_level == "suspicious" %}checked{% endif %}>
+      nur bei verdächtigen Änderungen (Bewertung „hoch“)</label>
+    <p class="hint">Gleiche offene Änderungen werden nur einmal gemeldet. Verbindungsfehler werden einmal gemeldet, bis wieder eine Prüfung klappt.</p>
+  </fieldset>
+
+  <fieldset><legend>E-Mail (SMTP)</legend>
+    <div class="row">
+      <label class="grow">SMTP-Server <input name="smtp_host" value="{{ s.smtp_host or '' }}"></label>
+      <label class="small">Port <input name="smtp_port" type="number" value="{{ s.smtp_port }}"></label>
+      <label>Verschlüsselung
+        <select name="smtp_security">
+          {% for v, l in [("starttls","STARTTLS"),("ssl","SSL/TLS"),("none","keine")] %}
+          <option value="{{ v }}" {% if s.smtp_security == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select></label>
+    </div>
+    <div class="row">
+      <label class="grow">Benutzer <input name="smtp_user" value="{{ s.smtp_user or '' }}" autocomplete="off"></label>
+      <label class="grow">Passwort <input name="smtp_password" type="password" autocomplete="new-password"
+        placeholder="{% if has_smtp_pw %}(gespeichert){% endif %}"></label>
+    </div>
+    <div class="row">
+      <label class="grow">Absender <input name="mail_from" value="{{ s.mail_from or '' }}"></label>
+      <label class="grow">Empfänger <input name="mail_to" value="{{ s.mail_to or '' }}" placeholder="mehrere mit Komma"></label>
+    </div>
+  </fieldset>
+
+  <fieldset><legend>Telegram-Bot</legend>
+    <div class="row">
+      <label class="grow">Bot-Token <input name="telegram_token" type="password" autocomplete="off"
+        placeholder="{% if has_tg %}(gespeichert){% else %}von @BotFather{% endif %}"></label>
+      <label class="grow">Chat-ID <input name="telegram_chat_id" value="{{ s.telegram_chat_id or '' }}"></label>
+    </div>
+    <p class="hint">Bot bei @BotFather anlegen, dem Bot einmal schreiben, dann die Chat-ID über
+      <code>https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</code> ablesen.</p>
+  </fieldset>
+
+  <div class="actions">
+    <button class="btn primary">Speichern</button>
+    <button class="btn" name="test" value="1">Speichern und Testnachricht senden</button>
+  </div>
+</form>
+{% endblock %}
