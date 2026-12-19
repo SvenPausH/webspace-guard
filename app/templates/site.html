@@ -14,7 +14,7 @@
   </div>
 </div>
 
-<p class="muted">{{ site.protocol|upper }} {{ site.username }}@{{ site.host }}:{{ site.port }}{{ site.remote_root }} ·
+<p class="muted">{{ site.protocol|upper }} {{ site.username }}@{{ site.host }}:{{ site.port }} · Ordner {{ site.remote_root }} ·
   alle {{ site.interval_minutes }} min{% if not site.enabled %} (pausiert){% endif %} · Sicherung {{ size_mb }} MB</p>
 
 <div class="status st-{{ (site.last_status or 'neu')|lower }}">

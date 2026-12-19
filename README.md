@@ -5,6 +5,8 @@ Der Container spiegelt den Webspace regelmäßig per **FTP, FTPS oder SFTP** in 
 meldet Abweichungen per **E-Mail oder Telegram** und bietet eine Weboberfläche, in der man Änderungen
 ansieht, **bestätigt** oder auf dem Server **wiederherstellt**.
 
+![Webspace Guard: unbestätigte Änderungen mit Bewertung](docs/screenshot.png)
+
 Weil die Prüfung außerhalb des Webservers läuft, kann ein Angreifer auf dem Webspace weder den Prüfer
 noch die Vergleichsdaten manipulieren. Nebenbei entsteht eine vollständige Dateisicherung mit Historie.
 
