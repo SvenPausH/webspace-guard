@@ -64,7 +64,7 @@ def assess(path: str, kind: str, workdir: Path) -> dict:
         except OSError:
             data = b""
         if data:
-            if ext in IMAGE_EXT and (b"<?php" in data or b"<?=" in data):
+            if ext in IMAGE_EXT and re.search(rb"<\?php\s|<\?=\s*[$@]", data, re.I):
                 bump("hoch", "PHP-Code in Bilddatei")
             if is_exec or name in CONFIG_NAMES or ext in {".js", ".html", ".htm", ".txt", ".ico"}:
                 text = data.decode("latin-1")

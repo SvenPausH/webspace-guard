@@ -26,11 +26,14 @@
     <div class="row">
       <label>Prüfintervall (Minuten) <input name="interval_minutes" type="number" min="5" value="{{ site.interval_minutes }}"></label>
       <label>Vollprüfung alle … Stunden <input name="full_check_hours" type="number" min="0" value="{{ site.full_check_hours }}"></label>
+      <label>Parallele Verbindungen <input name="connections" type="number" min="1" max="8" value="{{ site.connections or 3 }}"></label>
       <label class="check"><input type="checkbox" name="enabled" {% if site.enabled %}checked{% endif %}> automatisch prüfen</label>
     </div>
     <p class="hint">Die Schnellprüfung vergleicht Größe und Änderungszeit und lädt nur geänderte Dateien.
       Die Vollprüfung lädt alle Dateien neu und vergleicht den Inhalt – sie findet auch Änderungen,
-      bei denen ein Angreifer die Dateizeit zurückgesetzt hat. 0 = nie.</p>
+      bei denen ein Angreifer die Dateizeit zurückgesetzt hat. 0 = nie.
+      Mehrere Verbindungen beschleunigen die Übertragung deutlich; manche Hoster begrenzen
+      die Zahl gleichzeitiger FTP-Verbindungen – bei Fehlern den Wert senken.</p>
   </fieldset>
 
   <fieldset><legend>Ausgeschlossene Ordner und Dateien</legend>

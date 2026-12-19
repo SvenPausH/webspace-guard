@@ -2,6 +2,7 @@
 import hashlib
 import logging
 import os
+import queue
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,7 @@ _locks: dict[int, threading.Lock] = {}
 _locks_guard = threading.Lock()
 _pool = ThreadPoolExecutor(max_workers=2)
 _queued: set[int] = set()
+PROGRESS: dict[int, dict] = {}   # Live-Fortschritt laufender Prüfungen
 
 
 def site_lock(site_id: int) -> threading.Lock:
@@ -73,6 +75,7 @@ def run_check(site_id: int, force_full: bool = False) -> str:
     try:
         return _run_check(site_id, force_full)
     finally:
+        PROGRESS.pop(site_id, None)
         lock.release()
 
 
@@ -92,18 +95,39 @@ def _run_check(site_id: int, force_full: bool) -> str:
     patterns = parse_excludes(site["excludes"])
 
     try:
-        with open_remote(site, db.site_password(site)) as remote:
-            remote_files = remote.walk(patterns)
-            if not remote_files:
-                raise RuntimeError("Keine Dateien gefunden – Wurzelordner oder Ausschlüsse prüfen.")
-            state = repo.load_state()
-            downloaded = 0
+        prog = PROGRESS[site_id] = {"phase": "Verbinde", "dirs": 0, "files": 0, "total": 0,
+                                    "done": 0, "bytes": 0, "total_bytes": 0, "current": ""}
+        password = db.site_password(site)
+
+        def on_walk(dirs, files, current):
+            prog.update(phase="Lese Verzeichnisse", dirs=dirs, files=files, current=current)
+            if dirs % 250 == 0:
+                log.info("%s: %d Ordner gelesen, %d Dateien gefunden", site["name"], dirs, files)
+
+        with open_remote(site, password) as remote:
+            remote_files = remote.walk(patterns, on_walk)
+        if not remote_files:
+            raise RuntimeError("Keine Dateien gefunden – Wurzelordner oder Ausschlüsse prüfen.")
+
+        state = repo.load_state()
+        if first:
+            # Fortsetzen einer abgebrochenen Erstsicherung: vorhandene Dateien gleicher Größe übernehmen
             for rel, meta in remote_files.items():
-                local = repo.work / rel
-                if full or state.get(rel) != meta or not local.exists():
-                    remote.download(rel, local)
-                    downloaded += 1
-                    state[rel] = meta  # Fortschritt sichern, falls Lauf abbricht
+                f = repo.work / rel
+                if rel not in state and f.is_file() and f.stat().st_size == meta[0]:
+                    state[rel] = meta
+        todo = [rel for rel, meta in remote_files.items()
+                if (full and not first) or state.get(rel) != meta or not (repo.work / rel).exists()]
+        prog.update(phase="Übertrage Dateien", files=len(remote_files), total=len(todo), done=0,
+                    total_bytes=sum(remote_files[r][0] for r in todo), current="")
+        log.info("%s: %d Dateien, %d zu übertragen (%s)", site["name"], len(remote_files), len(todo),
+                 "Vollprüfung" if full else "Schnellprüfung")
+        errors = _download_parallel(site, password, repo, remote_files, todo, state, prog)
+        downloaded = len(todo) - len(errors)
+        repo.save_state(state)
+        if errors:
+            raise RuntimeError(f"{len(errors)} Dateien konnten nicht übertragen werden "
+                               f"(der nächste Lauf setzt fort): " + "; ".join(errors[:3]))
 
         # Lokal vorhandene, aber auf dem Server fehlende oder neu ausgeschlossene Dateien
         newly_excluded = []
@@ -118,6 +142,7 @@ def _run_check(site_id: int, force_full: bool) -> str:
                 f.unlink()
         _prune_empty_dirs(repo.work)
         repo.save_state(dict(remote_files))
+        prog.update(phase="Vergleiche", current="")
 
         if first:
             repo.commit(f"Erstsicherung {started:%d.%m.%Y %H:%M}")
@@ -173,6 +198,71 @@ def _run_check(site_id: int, force_full: bool) -> str:
         db.update_site(site_id, last_run=started.isoformat(), last_status="Fehler", last_message=msg)
         db.finish_run(run_id, finished=now().isoformat(), status="Fehler", message=msg)
         return msg
+
+
+def _download_parallel(site, password, repo, remote_files, todo, state, prog) -> list[str]:
+    """Lädt Dateien über mehrere Verbindungen. Speichert den Zwischenstand regelmäßig,
+    damit ein abgebrochener Lauf beim nächsten Mal fortgesetzt wird."""
+    if not todo:
+        return []
+    q: queue.Queue = queue.Queue()
+    for rel in todo:
+        q.put(rel)
+    plock = threading.Lock()
+    errors: list[str] = []
+    n = max(1, min(int(site.get("connections") or 3), 8, len(todo)))
+
+    def worker():
+        remote = None
+        try:
+            while True:
+                try:
+                    rel = q.get_nowait()
+                except queue.Empty:
+                    return
+                ok = False
+                for attempt in range(2):
+                    try:
+                        if remote is None:
+                            remote = open_remote(site, password)
+                            remote.connect()
+                        remote.download(rel, repo.work / rel)
+                        ok = True
+                        break
+                    except Exception as e:  # noqa: BLE001
+                        if remote is not None:
+                            try:
+                                remote.close()
+                            except Exception:  # noqa: BLE001
+                                pass
+                            remote = None
+                        if attempt == 1:
+                            with plock:
+                                errors.append(f"{rel}: {e}")
+                with plock:
+                    if ok:
+                        state[rel] = remote_files[rel]
+                    prog["done"] += 1
+                    prog["bytes"] += remote_files[rel][0]
+                    prog["current"] = rel
+                    if prog["done"] % 250 == 0:
+                        repo.save_state(state)
+                        log.info("%s: %d/%d Dateien übertragen", site["name"], prog["done"], prog["total"])
+                    if len(errors) > 50:
+                        return  # Verbindung offenbar dauerhaft gestört
+        finally:
+            if remote is not None:
+                try:
+                    remote.close()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return errors
 
 
 def _prune_empty_dirs(root):

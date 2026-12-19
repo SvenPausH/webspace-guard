@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS sites (
     excludes TEXT NOT NULL DEFAULT '',
     interval_minutes INTEGER NOT NULL DEFAULT 60,
     full_check_hours INTEGER NOT NULL DEFAULT 24,
+    connections INTEGER NOT NULL DEFAULT 3,
     enabled INTEGER NOT NULL DEFAULT 1,
     last_run TEXT,
     last_full_run TEXT,
@@ -104,6 +105,12 @@ def conn():
 def init():
     with conn() as c:
         c.executescript(SCHEMA)
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(sites)")}
+        if "connections" not in cols:
+            c.execute("ALTER TABLE sites ADD COLUMN connections INTEGER NOT NULL DEFAULT 3")
+        # Läufe, die durch einen Neustart unterbrochen wurden
+        c.execute("UPDATE runs SET status='abgebrochen', message='Durch Neustart unterbrochen – "
+                  "wird beim nächsten Lauf fortgesetzt.' WHERE status='läuft'")
 
 
 # ---------- Sites ----------
@@ -121,7 +128,7 @@ def get_site(site_id: int):
 
 def save_site(data: dict, site_id: int | None = None) -> int:
     fields = ["name", "protocol", "host", "port", "username", "remote_root",
-              "excludes", "interval_minutes", "full_check_hours", "enabled"]
+              "excludes", "interval_minutes", "full_check_hours", "connections", "enabled"]
     values = [data[f] for f in fields]
     with conn() as c:
         if site_id is None:

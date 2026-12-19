@@ -80,12 +80,16 @@ class Remote:
     def upload(self, local: Path, rel: str): ...
     def delete(self, rel: str): ...
 
-    def walk(self, patterns: list[str]) -> dict[str, tuple[int, str]]:
+    def walk(self, patterns: list[str], progress=None) -> dict[str, tuple[int, str]]:
         """Liefert {rel_pfad: (größe, mtime)} aller Dateien, Ausschlüsse beachtet."""
         result: dict[str, tuple[int, str]] = {}
         stack = [""]
+        dirs = 0
         while stack:
             rel_dir = stack.pop()
+            dirs += 1
+            if progress:
+                progress(dirs, len(result), rel_dir)
             for name, is_dir, size, mtime in self.listdir(self._abs(rel_dir)):
                 if name in (".", ".."):
                     continue

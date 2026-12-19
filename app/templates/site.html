@@ -23,6 +23,21 @@
   {% if site.last_message %}<br>{{ site.last_message }}{% endif %}
 </div>
 
+{% if progress %}
+<section class="box progress">
+  <h2>{{ progress.phase }} …</h2>
+  {% if progress.phase == "Lese Verzeichnisse" %}
+    <p>{{ progress.dirs }} Ordner gelesen, {{ progress.files }} Dateien gefunden</p>
+  {% elif progress.total %}
+    {% set pct = (100 * progress.done / progress.total)|round(1) %}
+    <div class="bar"><div style="width: {{ pct }}%"></div></div>
+    <p>{{ progress.done }} von {{ progress.total }} Dateien ({{ pct }} %) ·
+       {{ (progress.bytes / 1048576)|round(1) }} von {{ (progress.total_bytes / 1048576)|round(1) }} MB</p>
+  {% endif %}
+  {% if progress.current %}<p class="muted small path">{{ progress.current }}</p>{% endif %}
+</section>
+{% endif %}
+
 {% if hits %}
 <section class="box alert">
   <h2>⚠ Verdächtige Dateien im Bestand der Erstsicherung</h2>

@@ -79,6 +79,7 @@ def index(request: Request):
         repo = Repo(s["id"])
         s["pending"] = len(repo.pending()) if repo.gitdir.exists() else 0
         s["running"] = scanner.is_running(s["id"])
+        s["progress"] = scanner.PROGRESS.get(s["id"])
     return render(request, "index.html", sites=sites)
 
 
@@ -97,6 +98,7 @@ def _form_to_site(form) -> dict:
         "excludes": form.get("excludes", "").replace("\r\n", "\n"),
         "interval_minutes": max(5, int(form.get("interval_minutes") or 60)),
         "full_check_hours": max(0, int(form.get("full_check_hours") or 0)),
+        "connections": min(8, max(1, int(form.get("connections") or 3))),
         "enabled": 1 if form.get("enabled") else 0,
     }
 
@@ -105,7 +107,7 @@ def _form_to_site(form) -> dict:
 def site_new(request: Request):
     site = {"id": None, "name": "", "protocol": "ftp", "host": "", "port": 21, "username": "",
             "remote_root": "/", "excludes": db.DEFAULT_EXCLUDES, "interval_minutes": 60,
-            "full_check_hours": 24, "enabled": 1}
+            "full_check_hours": 24, "connections": 3, "enabled": 1}
     return render(request, "site_form.html", site=site, has_password=False)
 
 
@@ -170,6 +172,7 @@ def site_detail(request: Request, sid: int):
     items = scanner.pending_with_assessment(sid)
     return render(request, "site.html", site=site, items=items,
                   running=scanner.is_running(sid),
+                  progress=scanner.PROGRESS.get(sid),
                   hits=scanner.initial_hits(sid),
                   history=repo.history(15) if repo.gitdir.exists() else [],
                   runs=db.list_runs(sid, 15),

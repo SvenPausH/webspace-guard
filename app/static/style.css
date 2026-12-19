@@ -85,3 +85,7 @@ pre.diff { background: #1e2330; color: #d8dee9; padding: 1rem; border-radius: 8p
 pre.diff .add { color: #a3e3a3; } pre.diff .del { color: #f5a3a3; } pre.diff .hunk { color: #8fb8f0; }
 ul.results li { font-family: ui-monospace, monospace; font-size: .9rem; margin-bottom: .3rem; }
 ul.results li.err { color: var(--bad); }
+.box.progress { border-color: #c3d6fb; background: #f5f9ff; }
+.bar { height: 10px; background: #e2e8f3; border-radius: 5px; overflow: hidden; margin: .4rem 0 .6rem; }
+.bar > div { height: 100%; background: var(--accent); transition: width .5s; }
+.path { font-family: ui-monospace, monospace; word-break: break-all; }
